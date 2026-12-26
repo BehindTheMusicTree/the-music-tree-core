@@ -2,6 +2,8 @@
 
 import polars as pl
 
+from the_music_tree_geohistory.rdf_time import historical_year
+
 STATEMENT_COLUMNS = {"statement_id", "subject_item_id", "property", "object_item_id", "rank", "snak_type"}
 QUALIFIER_COLUMNS = {"statement_id", "qualifier_property", "value", "value_type", "time_precision"}
 RANKS = {"preferred", "normal", "deprecated"}
@@ -57,9 +59,8 @@ def current_administrative_statement(qualifiers: list[dict], year: int) -> bool:
         precision = qualifier["time_precision"]
         if qualifier["value_type"] != "time" or not value or precision is None or precision < 9:
             return False
-        try:
-            statement_year = int(value.split("-", 1)[0].lstrip("+"))
-        except ValueError:
+        statement_year = historical_year(value, precision)
+        if statement_year is None:
             return False
         # Coarse year precision cannot establish whether a same-year transition has happened.
         if prop == "P585" or (prop == "P580" and statement_year >= year) or (prop == "P582" and statement_year <= year):

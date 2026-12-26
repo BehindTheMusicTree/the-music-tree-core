@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-from the_music_tree_geohistory.place_statements import best_place_statements
+from the_music_tree_geohistory.place_statements import best_place_statements, current_administrative_statement
 
 
 def inputs():
@@ -47,3 +47,21 @@ def test_invalid_statements_and_orphan_qualifiers_fail():
         best_place_statements(statements.slice(1), qualifiers)
     with pytest.raises(ValueError, match="snak type"):
         best_place_statements(statements.with_columns(pl.lit("invalid").alias("snak_type")), qualifiers)
+
+
+@pytest.mark.parametrize(
+    ("qualifiers", "expected"),
+    [
+        ([], True),
+        ([("P580", "-0145-01-01T00:00:00Z", 9)], True),
+        ([("P582", "-0145-01-01T00:00:00Z", 9)], False),
+        ([("P580", "-0100-01-01T00:00:00Z", 7)], False),
+        ([("P580", "+2026-00-00T00:00:00Z", 9)], False),
+    ],
+)
+def test_current_administrative_statement_reads_bce_years(qualifiers, expected):
+    rows = [
+        {"qualifier_property": prop, "value": value, "value_type": "time", "time_precision": precision}
+        for prop, value, precision in qualifiers
+    ]
+    assert current_administrative_statement(rows, 2026) is expected
