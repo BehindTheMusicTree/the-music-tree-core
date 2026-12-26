@@ -2,6 +2,13 @@
 
 Release Please generates the release notes below from Conventional Commit PR titles. Changes made before the adoption are archived in [the previous Unreleased section](https://github.com/BehindTheMusicTree/the-music-tree-geography/blob/5f23fec/CHANGELOG.md#unreleased).
 
+## [0.11.1](https://github.com/BehindTheMusicTree/the-music-tree-core/compare/geohistory-v0.11.0...geohistory-v0.11.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **geohistory:** read BCE years of RDF dates without a year zero ([#444](https://github.com/BehindTheMusicTree/the-music-tree-core/issues/444)) ([319c2b9](https://github.com/BehindTheMusicTree/the-music-tree-core/commit/319c2b97b82b2031ae6a8f8f5b70a44b45541155))
+
 ## [0.11.0](https://github.com/BehindTheMusicTree/the-music-tree-core/compare/geohistory-v0.10.1...geohistory-v0.11.0) (2026-12-26)
 
 
