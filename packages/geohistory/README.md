@@ -54,6 +54,11 @@ priority (both on equal priority) and takes that side's next candidate, so an en
 inferred from a successor founded earlier never closes an entity before it starts.
 A curated year removes the resolved candidates of the other side that it rules out (a start after a curated end, an end before a curated start), and a curated start after its end raises.
 
+Wikidata RDF dates (`claims`, `neighbour_claims`, `instance_qualifiers` and place statement qualifiers) are
+converted to historical numbering, BCE negative with no year 0, by `rdf_time`. RDF counts 1 BCE as year 0 for a date
+of year precision or finer, so a year <= 0 moves back by one (`-0752` is 753 BCE); a coarser date already holds the
+historical number. Overrides, Cliopatria, Glottolog and JSON claims are not converted.
+
 The recorded staging-anchor regression stays in pipelines because it validates
 its Wikidata Bronze producer schema. Standalone processing tests here use local
 synthetic inputs; neither pipelines nor Django is a runtime/test dependency.

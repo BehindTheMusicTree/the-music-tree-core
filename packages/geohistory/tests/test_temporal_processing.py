@@ -127,6 +127,27 @@ def _resolve(
     }
 
 
+def test_rdf_bce_years_have_no_year_zero_and_other_sources_stay():
+    rows = _resolve(
+        [
+            ("Q1", "P571", "-0752-01-01T00:00:00Z", 9),
+            ("Q1", "P576", "0476-01-01T00:00:00Z", 9),
+            ("Q2", "P571", "0000-01-01T00:00:00Z", 9),
+            ("Q3", "P571", "-0700-01-01T00:00:00Z", 7),
+        ],
+        ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"],
+        instance_qualifiers=[("Q4", "s", "normal", "P582", "-0026-01-01T00:00:00Z", 10)],
+        cliopatria=[("Q5", -500, -400)],
+        overrides=_override(start=-500).with_columns(entity_id=pl.lit("Q6")),
+    )
+    assert (rows["Q1"]["start_year"], rows["Q1"]["end_year"]) == (-753, 476)
+    assert rows["Q2"]["start_year"] == -1
+    assert rows["Q3"]["start_year"] == -700
+    assert rows["Q4"]["end_year"] == -27
+    assert rows["Q5"]["start_year"] == -500
+    assert rows["Q6"]["start_year"] == -500
+
+
 def test_instance_qualifier_dates_only_the_end_and_ignores_deprecated_ranks():
     rows = _resolve(
         [],

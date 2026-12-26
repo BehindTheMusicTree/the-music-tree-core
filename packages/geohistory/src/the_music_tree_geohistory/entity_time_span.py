@@ -2,6 +2,8 @@ import logging
 
 import polars as pl
 
+from the_music_tree_geohistory.rdf_time import historical_year_expr
+
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +23,6 @@ CLIOPATRIA_PRIORITY = 7
 # A neighbour only lends its own dated claims (P571/P576, P580/P582): chaining through periods or other neighbours
 # would propagate the weakest sources.
 NEIGHBOUR_MAX_PRIORITY = 2
-YEAR_PATTERN = r"^\+?(-?\d+)-"
 # Geological periods (Proterozoic starts at -2.5 billion) overflow Int32 and predate any human tradition.
 MIN_YEAR = -10_000_000
 
@@ -29,7 +30,7 @@ MIN_YEAR = -10_000_000
 def dated_claims(claims: pl.DataFrame) -> pl.DataFrame:
     return (
         claims.join(DATE_PROPERTIES, on="property")
-        .with_columns(pl.col("value").str.extract(YEAR_PATTERN, 1).cast(pl.Int64).alias("year"))
+        .with_columns(historical_year_expr(pl.col("value"), pl.col("time_precision")).alias("year"))
         .drop_nulls("year")
         .filter(pl.col("year") >= MIN_YEAR)
         .with_columns(pl.col("year").cast(pl.Int32))
@@ -171,7 +172,7 @@ def _instance_qualifier_candidates(instance_qualifiers: pl.DataFrame, crosswalk:
     # A P580 qualifying P31 of a "former commune" dates its abolition, so only the end side is read.
     return (
         instance_qualifiers.filter(pl.col("rank").ne_missing("deprecated") & (pl.col("qualifier_property") == "P582"))
-        .with_columns(pl.col("value").str.extract(YEAR_PATTERN, 1).cast(pl.Int64).alias("year"))
+        .with_columns(historical_year_expr(pl.col("value"), pl.col("time_precision")).alias("year"))
         .drop_nulls("year")
         .filter(pl.col("year") >= MIN_YEAR)
         .join(crosswalk, left_on="item_id", right_on="wikidata_id")
