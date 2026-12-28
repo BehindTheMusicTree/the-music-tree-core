@@ -5,7 +5,8 @@ date keeps the historical number (`-4000` is 4000 BCE). JSON times already use h
 through this module. A year that cannot be decided is null.
 
 Spans are `[start, end)`, so an end dated 31 December (day precision) ends in the following year: that year was
-reached in full. A Julian 31 December is converted to January by RDF and already reads as the following year.
+reached in full. RDF converts Julian dates to Gregorian: from the 4th century a Julian 31 December lands in January and
+already reads as the following year, while a much earlier one lands before 31 December and keeps its year.
 """
 
 import re
