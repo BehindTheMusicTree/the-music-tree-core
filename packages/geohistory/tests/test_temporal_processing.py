@@ -98,17 +98,20 @@ def _resolve(
     current=(),
     polity=None,
     crosswalk=None,
+    languoids=(),
 ):
     ids = [entity for entity in entities]
     return {
         row["entity_id"]: row
         for row in resolve_time_spans(
             pl.DataFrame(
+                languoids,
                 schema={
                     "glottocode": pl.String,
                     "first_year_of_documentation": pl.Int32,
                     "last_year_of_documentation": pl.Int32,
-                }
+                },
+                orient="row",
             ),
             pl.DataFrame(claims, schema=CLAIM_SCHEMA, orient="row"),
             pl.DataFrame({"entity_id": ids}),
@@ -212,11 +215,11 @@ def test_cliopatria_is_the_last_sourced_fallback_and_curation_still_wins():
         ),
     )
     assert (rows["Q1"]["start_year"], rows["Q1"]["start_source"]) == (1500, "P571")
-    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"], rows["Q1"]["end_precision"]) == (1600, "cliopatria", None)
+    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"], rows["Q1"]["end_precision"]) == (1601, "cliopatria", None)
     assert (rows["Q2"]["start_year"], rows["Q2"]["start_source"]) == (1250, "curation")
     assert rows["Q2"]["end_year"] is None
     assert (rows["Q3"]["start_year"], rows["Q3"]["start_source"]) == (1700, "succession")
-    assert (rows["Q3"]["end_year"], rows["Q3"]["end_source"]) == (1800, "cliopatria")
+    assert (rows["Q3"]["end_year"], rows["Q3"]["end_source"]) == (1801, "cliopatria")
 
 
 def test_cliopatria_dates_only_polity_entities():
@@ -229,7 +232,7 @@ def test_cliopatria_dates_only_polity_entities():
     assert (rows["Q1"]["start_year"], rows["Q1"]["start_source"]) == (None, None)
     assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (None, None)
     assert (rows["Q2"]["start_year"], rows["Q2"]["start_source"]) == (1400, "cliopatria")
-    assert (rows["Q2"]["end_year"], rows["Q2"]["end_source"]) == (1600, "cliopatria")
+    assert (rows["Q2"]["end_year"], rows["Q2"]["end_source"]) == (1601, "cliopatria")
 
 
 def test_cliopatria_dates_only_the_polity_that_shares_a_wikidata_id():
@@ -241,7 +244,7 @@ def test_cliopatria_dates_only_the_polity_that_shares_a_wikidata_id():
         crosswalk=[("Q1", "Q1"), ("Q2", "Q1")],
     )
     assert (rows["Q1"]["start_year"], rows["Q1"]["end_year"]) == (None, None)
-    assert (rows["Q2"]["start_year"], rows["Q2"]["end_year"]) == (1400, 1600)
+    assert (rows["Q2"]["start_year"], rows["Q2"]["end_year"]) == (1400, 1601)
 
 
 def test_new_sources_rank_below_existing_ones_and_ignore_self_edges_and_null_ranks():
@@ -266,7 +269,7 @@ def test_new_sources_rank_below_existing_ones_and_ignore_self_edges_and_null_ran
     )
     assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (1900, "P582")
     assert (rows["Q2"]["start_year"], rows["Q2"]["start_source"]) == (500, "period")
-    assert (rows["Q2"]["end_year"], rows["Q2"]["end_source"]) == (800, "cliopatria")
+    assert (rows["Q2"]["end_year"], rows["Q2"]["end_source"]) == (801, "cliopatria")
     assert rows["Q3"]["start_year"] is None
     assert (rows["Q4"]["end_year"], rows["Q4"]["end_source"]) == (1700, "instance_qualifier")
     assert (rows["Q5"]["start_year"], rows["Q5"]["start_source"]) == (1900, "succession")
@@ -301,7 +304,7 @@ def test_current_entities_drop_inferred_ends_but_keep_own_dates_and_curation():
     assert rows["Q1"]["end_year"] is None
     assert (rows["Q2"]["end_year"], rows["Q2"]["end_source"]) == (2015, "P576")
     assert (rows["Q3"]["end_year"], rows["Q3"]["end_source"]) == (1800, "curation")
-    assert (rows["Q4"]["end_year"], rows["Q4"]["end_source"]) == (1300, "cliopatria")
+    assert (rows["Q4"]["end_year"], rows["Q4"]["end_source"]) == (1301, "cliopatria")
     assert rows["Q5"]["end_year"] is None
 
 
@@ -324,10 +327,10 @@ def test_inverted_spans_drop_the_weaker_bound_and_fall_back_to_the_next_candidat
         cliopatria=[("Q1", 1972, 1984), ("Q3", 900, 1100)],
     )
     assert (rows["Q1"]["start_year"], rows["Q1"]["start_source"]) == (1972, "P571")
-    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (1984, "cliopatria")
+    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (1985, "cliopatria")
     assert (rows["Q2"]["start_year"], rows["Q2"]["end_year"]) == (1900, 1960)
     assert (rows["Q3"]["start_year"], rows["Q3"]["start_source"]) == (900, "cliopatria")
-    assert (rows["Q3"]["end_year"], rows["Q3"]["end_source"]) == (1100, "cliopatria")
+    assert (rows["Q3"]["end_year"], rows["Q3"]["end_source"]) == (1101, "cliopatria")
     assert (rows["Q4"]["start_year"], rows["Q4"]["end_year"]) == (None, 1850)
 
 
@@ -579,4 +582,79 @@ def test_end_falls_back_when_it_precedes_a_curated_start():
         cliopatria=[("Q1", 1900, 1970)],
         overrides=_override(start=1950),
     )
-    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (1970, "cliopatria")
+    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (1971, "cliopatria")
+
+
+def _bounds_of(row):
+    return row["start_year"], row["end_year"]
+
+
+@pytest.mark.parametrize(
+    ("value", "precision", "end_year"),
+    [
+        ("+1992-12-31T00:00:00Z", 11, 1993),
+        ("+1992-12-30T00:00:00Z", 11, 1992),
+        ("+1992-12-31T00:00:00Z", 9, 1992),
+        ("-0043-12-31T00:00:00Z", 11, -43),
+        ("0000-12-31T00:00:00Z", 11, 1),
+    ],
+)
+def test_an_end_on_the_last_day_of_a_year_ends_in_the_following_year(value, precision, end_year):
+    rows = _resolve([("Q1", "P576", value, precision)], ["Q1"])
+
+    assert (rows["Q1"]["end_year"], rows["Q1"]["end_precision"]) == (end_year, precision)
+
+
+def test_a_start_on_the_last_day_of_a_year_stays_in_that_year():
+    rows = _resolve([("Q1", "P571", "+1992-12-31T00:00:00Z", 11)], ["Q1"])
+
+    assert rows["Q1"]["start_year"] == 1992
+
+
+def test_a_span_within_one_year_that_ends_on_its_last_day_keeps_it():
+    rows = _resolve([("Q1", "P571", "+1990-03-01T00:00:00Z", 11), ("Q1", "P576", "+1990-12-31T00:00:00Z", 11)], ["Q1"])
+
+    assert _bounds_of(rows["Q1"]) == (1990, 1991)
+
+
+def test_an_inversion_is_judged_on_the_last_year_reached():
+    claims = [("Q1", "P571", "+1991-01-01T00:00:00Z", 11), ("Q1", "P576", "+1990-12-31T00:00:00Z", 11)]
+
+    assert _bounds_of(_resolve(claims, ["Q1"])["Q1"]) == (None, None)
+    curated = _resolve(claims[1:], ["Q1"], overrides=_override(start=1991))["Q1"]
+    assert _bounds_of(curated) == (1991, None)
+
+
+def test_a_successor_starts_the_year_after_a_neighbour_that_ended_on_its_last_day():
+    claims = [("Q2", "P1365", "Q1", None), ("Q1", "P576", "+1972-12-31T00:00:00Z", 11)]
+
+    rows = _resolve(claims, ["Q2"], neighbour_claims=claims)
+
+    assert (rows["Q2"]["start_year"], rows["Q2"]["start_source"]) == (1973, "succession")
+
+
+def test_a_predecessor_ends_the_year_its_successor_starts():
+    claims = [("Q1", "P1366", "Q2", None), ("Q2", "P571", "+1972-12-31T00:00:00Z", 11)]
+
+    rows = _resolve(claims, ["Q1"], neighbour_claims=claims)
+
+    assert (rows["Q1"]["end_year"], rows["Q1"]["end_source"]) == (1972, "succession")
+
+
+def test_an_instance_qualifier_on_the_last_day_of_a_year_ends_in_the_following_year():
+    rows = _resolve([], ["Q1"], instance_qualifiers=[("Q1", "s", "normal", "P582", "+1975-12-31T00:00:00Z", 11)])
+
+    assert rows["Q1"]["end_year"] == 1976
+
+
+def test_inclusive_source_years_end_in_the_following_year():
+    rows = _resolve(
+        [],
+        ["lang1", "Q1", "Q2"],
+        languoids=[("lang1", 1800, 1900)],
+        cliopatria=[("Q1", 1800, 1800), ("Q2", 1200, None)],
+    )
+
+    assert _bounds_of(rows["lang1"]) == (1800, 1901)
+    assert _bounds_of(rows["Q1"]) == (1800, 1801)
+    assert _bounds_of(rows["Q2"]) == (1200, None)
