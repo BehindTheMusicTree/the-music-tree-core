@@ -2,6 +2,13 @@
 
 Release Please generates the release notes below from Conventional Commit PR titles. Changes made before the adoption are archived in [the previous Unreleased section](https://github.com/BehindTheMusicTree/the-music-tree-geography/blob/5f23fec/CHANGELOG.md#unreleased).
 
+## [0.11.2](https://github.com/BehindTheMusicTree/the-music-tree-core/compare/geohistory-v0.11.1...geohistory-v0.11.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **geohistory:** end a span after the last full year its source gives ([#450](https://github.com/BehindTheMusicTree/the-music-tree-core/issues/450)) ([616002e](https://github.com/BehindTheMusicTree/the-music-tree-core/commit/616002e76232d93be783fc0c9a5951cca8110699))
+
 ## [0.11.1](https://github.com/BehindTheMusicTree/the-music-tree-core/compare/geohistory-v0.11.0...geohistory-v0.11.1) (2026-12-26)
 
 
