@@ -2,7 +2,7 @@ import logging
 
 import polars as pl
 
-from the_music_tree_geohistory.rdf_time import historical_year_expr
+from the_music_tree_geohistory.rdf_time import ends_with_year_expr, historical_year_expr, year_after_expr
 
 
 logger = logging.getLogger(__name__)
@@ -28,13 +28,30 @@ MIN_YEAR = -10_000_000
 
 
 def dated_claims(claims: pl.DataFrame) -> pl.DataFrame:
+    """`year` is the bound of the `[start, end)` span, `reached_year` the last year the date itself touches."""
+    ends_year = (pl.col("side") == "end") & ends_with_year_expr(pl.col("value"), pl.col("time_precision"))
     return (
         claims.join(DATE_PROPERTIES, on="property")
         .with_columns(historical_year_expr(pl.col("value"), pl.col("time_precision")).alias("year"))
         .drop_nulls("year")
         .filter(pl.col("year") >= MIN_YEAR)
-        .with_columns(pl.col("year").cast(pl.Int32))
-        .select("item_id", "property", "side", "priority", "year", pl.col("time_precision").alias("precision"))
+        .with_columns(
+            pl.when(ends_year)
+            .then(year_after_expr(pl.col("year")))
+            .otherwise(pl.col("year"))
+            .cast(pl.Int32)
+            .alias("year"),
+            pl.col("year").cast(pl.Int32).alias("reached_year"),
+        )
+        .select(
+            "item_id",
+            "property",
+            "side",
+            "priority",
+            "year",
+            "reached_year",
+            pl.col("time_precision").alias("precision"),
+        )
     )
 
 
@@ -45,8 +62,9 @@ def _best(candidates: pl.DataFrame, side: str, *, latest: bool) -> pl.DataFrame:
             "entity_id",
             "priority",
             "year",
+            "reached_year",
             "precision",
-            descending=[False, False, latest, True],
+            descending=[False, False, latest, True, True],
             nulls_last=True,
         )
         .unique("entity_id", keep="first", maintain_order=True)
@@ -62,7 +80,7 @@ def _bounds(entities: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFrame:
     while True:
         start = _best(candidates, "start", latest=False)
         end = _best(candidates, "end", latest=True)
-        inverted = start.join(end, on="entity_id", suffix="_end").filter(pl.col("year") > pl.col("year_end"))
+        inverted = start.join(end, on="entity_id", suffix="_end").filter(pl.col("year") > pl.col("reached_year_end"))
         if inverted.is_empty():
             break
         weaker = pl.concat(
@@ -104,9 +122,9 @@ def _bounds(entities: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFrame:
 
 def _within_curated_bounds(entities: pl.DataFrame, candidates: pl.DataFrame, years: pl.DataFrame) -> pl.DataFrame:
     """Drop the candidates a curated year of the other side rules out: a start after the curated end, or an end before
-    the curated start."""
+    the curated start. An end is judged on the last year its source reaches."""
     ruled_out = ((pl.col("side") == "start") & (pl.col("year") > pl.col("curated_end")).fill_null(False)) | (
-        (pl.col("side") == "end") & (pl.col("year") < pl.col("curated_start")).fill_null(False)
+        (pl.col("side") == "end") & (pl.col("reached_year") < pl.col("curated_start")).fill_null(False)
     )
     marked = candidates.join(
         years.rename({"start_year": "curated_start", "end_year": "curated_end"}), on="entity_id", how="left"
@@ -168,8 +186,15 @@ def _apply_overrides(time_span: pl.DataFrame, overrides: pl.DataFrame) -> pl.Dat
     )
 
 
+def _inclusive_year(side: str, year: pl.Expr) -> tuple[pl.Expr, pl.Expr]:
+    """Cliopatria and Glottolog give the last year reached, so their end bound is the following year."""
+    bound = year_after_expr(year).cast(pl.Int32) if side == "end" else year
+    return bound.alias("year"), year.alias("reached_year")
+
+
 def _instance_qualifier_candidates(instance_qualifiers: pl.DataFrame, crosswalk: pl.DataFrame) -> pl.DataFrame:
     # A P580 qualifying P31 of a "former commune" dates its abolition, so only the end side is read.
+    ends_year = ends_with_year_expr(pl.col("value"), pl.col("time_precision"))
     return (
         instance_qualifiers.filter(pl.col("rank").ne_missing("deprecated") & (pl.col("qualifier_property") == "P582"))
         .with_columns(historical_year_expr(pl.col("value"), pl.col("time_precision")).alias("year"))
@@ -180,7 +205,12 @@ def _instance_qualifier_candidates(instance_qualifiers: pl.DataFrame, crosswalk:
             "entity_id",
             pl.lit("end").alias("side"),
             pl.lit(INSTANCE_QUALIFIER_PRIORITY, pl.Int8).alias("priority"),
-            pl.col("year").cast(pl.Int32),
+            pl.when(ends_year)
+            .then(year_after_expr(pl.col("year")))
+            .otherwise(pl.col("year"))
+            .cast(pl.Int32)
+            .alias("year"),
+            pl.col("year").cast(pl.Int32).alias("reached_year"),
             pl.col("time_precision").alias("precision"),
             pl.lit("instance_qualifier").alias("source"),
         )
@@ -206,6 +236,7 @@ def _succession_candidates(
             "side",
             pl.lit(SUCCESSION_PRIORITY, pl.Int8).alias("priority"),
             "year",
+            pl.col("year").alias("reached_year"),
             "precision",
             pl.lit("succession").alias("source"),
         )
@@ -222,7 +253,7 @@ def _cliopatria_candidates(
                 "entity_id",
                 pl.lit(side).alias("side"),
                 pl.lit(CLIOPATRIA_PRIORITY, pl.Int8).alias("priority"),
-                pl.col(column).cast(pl.Int32).alias("year"),
+                *_inclusive_year(side, pl.col(column).cast(pl.Int32)),
                 pl.lit(None, pl.Int8).alias("precision"),
                 pl.lit("cliopatria").alias("source"),
             ).drop_nulls("year")
@@ -246,7 +277,7 @@ def resolve_time_spans(
 ) -> pl.DataFrame:
     dated = dated_claims(claims)
     own = dated.join(crosswalk, left_on="item_id", right_on="wikidata_id").select(
-        "entity_id", "side", "priority", "year", "precision", pl.col("property").alias("source")
+        "entity_id", "side", "priority", "year", "reached_year", "precision", pl.col("property").alias("source")
     )
     periods = (
         claims.filter(pl.col("property") == "P2348")
@@ -258,6 +289,7 @@ def resolve_time_spans(
             "side",
             pl.lit(PERIOD_PRIORITY, pl.Int8).alias("priority"),
             "year",
+            "reached_year",
             "precision",
             pl.lit("period").alias("source"),
         )
@@ -268,7 +300,7 @@ def resolve_time_spans(
                 pl.col("glottocode").alias("entity_id"),
                 pl.lit(side).alias("side"),
                 pl.lit(GLOTTOLOG_PRIORITY, pl.Int8).alias("priority"),
-                pl.col(column).cast(pl.Int32, strict=False).alias("year"),
+                *_inclusive_year(side, pl.col(column).cast(pl.Int32, strict=False)),
                 pl.lit(None, pl.Int8).alias("precision"),
                 pl.lit("glottolog").alias("source"),
             ).drop_nulls("year")

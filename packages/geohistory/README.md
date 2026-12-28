@@ -49,6 +49,11 @@ exist: for them the inferred ends (priority 5-7) are dropped, so only their own
 `P576`/`P582` or a curated override can end them; start dates are unaffected. `polity_entity_ids` (required keyword, `frozenset[str]`) lists the
 polity entities: only they take a `cliopatria` date, since a Cliopatria QID often names a
 people, region or city rather than the polity.
+Spans are `[start_year, end_year)`, and `end_year` is the year after the last full year the source gives: a Wikidata
+end dated 31 December at day precision or finer ends in the following year (`1992-12-31` gives 1993, with no year 0),
+and the inclusive Cliopatria `to_year` and Glottolog `last_year_of_documentation` always do. Other dates, starts and
+curated years are unchanged. An end lent by succession as a start carries this rule. Inversions and curated starts
+are compared with the last year the source reaches, not with the exclusive end.
 A span whose best start falls after its best end drops the bound of weaker
 priority (both on equal priority) and takes that side's next candidate, so an end
 inferred from a successor founded earlier never closes an entity before it starts.
